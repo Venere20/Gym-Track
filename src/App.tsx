@@ -1,5 +1,5 @@
 ﻿import useGymTracker from './hooks/useGymTracker';
-import HomeScreen from './screens/HomeScreen';
+import HomeScreenDesign from './screens/HomeScreenDesign';
 import TemplatesScreen from './screens/TemplatesScreen';
 import HistoryScreen from './screens/HistoryScreen';
 import AnalyticsScreen from './screens/AnalyticsScreen';
@@ -28,8 +28,6 @@ export default function GymTracker() {
     units,
     templateName,
     setTemplateName,
-    templateDesc,
-    setTemplateDesc,
     showSaveTemplate,
     setShowSaveTemplate,
     showAddTimer,
@@ -65,13 +63,13 @@ export default function GymTracker() {
   switch (screen) {
     case 'home':
       return (
-        <HomeScreen
+        <HomeScreenDesign
+         currentWorkout={currentWorkout}
           workouts={workouts}
           templates={templates}
           setScreen={setScreen}
           setCurrentWorkout={setCurrentWorkout}
           loadTemplate={loadTemplate}
-          deleteWorkout={deleteWorkout}
         />
       );
 
@@ -117,8 +115,6 @@ export default function GymTracker() {
           setShowSaveTemplate={setShowSaveTemplate}
           templateName={templateName}
           setTemplateName={setTemplateName}
-          templateDesc={templateDesc}
-          setTemplateDesc={setTemplateDesc}
           saveCurrentWorkoutAsTemplate={saveCurrentWorkoutAsTemplate}
           timerOpen={timerOpen}
           setTimerOpen={setTimerOpen}

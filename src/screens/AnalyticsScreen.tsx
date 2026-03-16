@@ -1,7 +1,7 @@
-import { BarChart2, Calculator } from 'lucide-react';
-import { BarChart, Bar, CartesianGrid, XAxis, YAxis, Tooltip } from 'recharts';
-import type { Workout, ScreenType } from '../types';
-import OneRMCalculator from '../components/OneRMCalculator';
+import { useState } from 'react';
+import { Calculator } from 'lucide-react';
+import type { ScreenType, Workout } from '../types';
+import { GlassCard } from '../components/GlassCard';
 
 interface AnalyticsScreenProps {
   workouts: Workout[];
@@ -10,111 +10,191 @@ interface AnalyticsScreenProps {
   setCalcOpen: (open: boolean) => void;
 }
 
-function getWeeklyCounts(workouts: Workout[]) {
-  const counts = new Array(7).fill(0);
-  const today = new Date();
+export default function AnalyticsScreen({
+  workouts,
+  calcOpen,
+  setCalcOpen,
+}: AnalyticsScreenProps) {
+  const [weight, setWeight] = useState('');
+  const [reps, setReps] = useState('');
+  const [estimated1RM, setEstimated1RM] = useState<number | null>(null);
 
-  workouts.forEach(w => {
-    const date = new Date(w.date);
-    const diff = Math.floor((today.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
-    if (diff >= 0 && diff < 7) counts[6 - diff] += 1;
+  const calculate1RM = () => {
+    if (!weight || !reps) return;
+    const w = parseFloat(weight);
+    const r = parseFloat(reps);
+    // Epley formula: 1RM = weight × (1 + reps/30)
+    const result = w * (1 + r / 30);
+    setEstimated1RM(Math.round(result * 10) / 10);
+  };
+
+  // Calcoli analytics
+  const thisWeek = workouts.filter(w => {
+    const weekAgo = new Date();
+    weekAgo.setDate(weekAgo.getDate() - 7);
+    return new Date(w.date) >= weekAgo;
   });
 
-  return counts;
-}
+  const totalVolume = thisWeek.reduce((sum, w) => {
+    return sum + w.exercises.reduce((eSum, ex) => {
+      return eSum + ex.sets.reduce((sSum, s) => sSum + s.weight * s.reps, 0);
+    }, 0);
+  }, 0);
 
-export default function AnalyticsScreen({ workouts, setScreen, calcOpen, setCalcOpen }: AnalyticsScreenProps) {
-  const weeklyCounts = getWeeklyCounts(workouts);
-
-  // History is stored in localStorage, but this component can compute it on demand.
-  const history: Record<string, { weight: number; reps: number; date: string }[]> = JSON.parse(
-    window.localStorage.getItem('workoutHistory') || '{}'
-  );
-  const exercises = Object.keys(history);
-
-  const topExercises = exercises
-    .map(name => ({ name, pr: Math.max(...history[name].map(d => d.weight)) }))
-    .sort((a, b) => b.pr - a.pr)
-    .slice(0, 5);
-
-  const totalVolume = exercises.reduce((sum, name) => sum + history[name].reduce((s, d) => s + d.weight * d.reps, 0), 0);
+  const totalExercises = thisWeek.reduce((sum, w) => sum + w.exercises.length, 0);
+  const avgVolume = thisWeek.length > 0 ? totalVolume / thisWeek.length : 0;
 
   return (
-    <div className="bg-neutral-950 min-h-screen text-white flex flex-col">
-      <div className="pt-6 pb-6 px-4 border-b border-neutral-800 flex items-center justify-between">
-        <div>
-          <h1 className="text-5xl font-bold mb-2">Analytics</h1>
-          <p className="text-neutral-500 text-lg">Weekly workout trends</p>
+    <div className="min-h-screen bg-background text-foreground pb-32">
+      {/* Header */}
+      <div className="sticky top-0 z-30 bg-gradient-to-b from-background via-background to-transparent pt-12 pb-6 px-5">
+        <div className="max-w-md mx-auto">
+          <h1 className="text-hero font-semibold mb-1">Analytics</h1>
+          <p className="text-small text-muted-foreground">
+            Ultime 7 giorni
+          </p>
         </div>
-        <button
-          onClick={() => setScreen('home')}
-          className="bg-indigo-600 hover:bg-indigo-700 text-white py-3 px-5 rounded-full font-bold shadow-lg"
-        >
-          Back
-        </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-6 space-y-6">
-        <div className="bg-neutral-900 border border-neutral-800 rounded-lg p-6">
-          <div className="flex items-center gap-3 mb-4">
-            <BarChart2 className="w-6 h-6 text-indigo-400" />
-            <h2 className="text-xl font-semibold">Workouts last 7 days</h2>
-          </div>
-          <div className="grid grid-cols-7 gap-2 text-center mt-4">
-            {weeklyCounts.map((count, index) => (
-              <div key={index} className="bg-neutral-950 border border-neutral-800 rounded-lg p-3">
-                <p className="text-xl font-bold text-indigo-300">{count}</p>
-                <p className="text-xs text-neutral-400">Day {index + 1}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-
+      {/* Main Content */}
+      <div className="max-w-md mx-auto px-5 space-y-6">
+        {/* Stats Grid */}
         <div className="grid grid-cols-2 gap-3">
-          <div className="bg-neutral-900 border border-neutral-800 rounded-lg p-5 text-center">
-            <p className="text-neutral-400 text-base mb-2 font-semibold">Total Volume</p>
-            <p className="text-3xl font-bold text-indigo-400">{Math.round(totalVolume)}</p>
-            <p className="text-sm text-neutral-500 mt-2">kg</p>
-          </div>
-          <div className="bg-neutral-900 border border-neutral-800 rounded-lg p-5 text-center">
-            <p className="text-neutral-400 text-base mb-2 font-semibold">Exercises</p>
-            <p className="text-3xl font-bold text-green-400">{exercises.length}</p>
-          </div>
+          <GlassCard interactive className="text-center p-4">
+            <p className="text-small text-muted-foreground mb-2">Volume Totale</p>
+            <p className="text-h2 font-bold text-primary">
+              {(totalVolume / 1000).toFixed(1)}k
+            </p>
+            <p className="text-caption text-muted-foreground mt-1">kg</p>
+          </GlassCard>
+
+          <GlassCard interactive className="text-center p-4">
+            <p className="text-small text-muted-foreground mb-2">Esercizi</p>
+            <p className="text-h2 font-bold text-success">
+              {totalExercises}
+            </p>
+            <p className="text-caption text-muted-foreground mt-1">totali</p>
+          </GlassCard>
+
+          <GlassCard interactive className="text-center p-4">
+            <p className="text-small text-muted-foreground mb-2">Workout</p>
+            <p className="text-h2 font-bold text-primary">
+              {thisWeek.length}
+            </p>
+            <p className="text-caption text-muted-foreground mt-1">settimana</p>
+          </GlassCard>
+
+          <GlassCard interactive className="text-center p-4">
+            <p className="text-small text-muted-foreground mb-2">Media</p>
+            <p className="text-h2 font-bold text-warning">
+              {(avgVolume / 1000).toFixed(1)}k
+            </p>
+            <p className="text-caption text-muted-foreground mt-1">per workout</p>
+          </GlassCard>
         </div>
 
-        {topExercises.length > 0 && (
-          <div>
-            <h3 className="text-lg font-bold text-neutral-300 mb-4 uppercase">Top Lifts</h3>
-            <div style={{ width: '100%', height: 300 }}>
-              <BarChart data={topExercises}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                <XAxis dataKey="name" stroke="#6b7280" style={{ fontSize: '12px' }} />
-                <YAxis stroke="#6b7280" style={{ fontSize: '12px' }} />
-                <Tooltip contentStyle={{ backgroundColor: '#1f2937', border: 'none', borderRadius: '8px' }} />
-                <Bar dataKey="pr" fill="#6366f1" />
-              </BarChart>
+        {/* Daily breakdown */}
+        <div>
+          <h3 className="text-h3 font-semibold mb-3">Ultimi 7 giorni</h3>
+          <GlassCard className="p-4">
+            <div className="space-y-2">
+              {Array.from({ length: 7 }, (_, i) => {
+                const date = new Date();
+                date.setDate(date.getDate() - (6 - i));
+                const dayWorkouts = workouts.filter(
+                  w => new Date(w.date).toDateString() === date.toDateString()
+                );
+                const dayVolume = dayWorkouts.reduce((sum, w) => {
+                  return sum + w.exercises.reduce((eSum, ex) => {
+                    return eSum + ex.sets.reduce((sSum, s) => sSum + s.weight * s.reps, 0);
+                  }, 0);
+                }, 0);
+
+                return (
+                  <div key={i} className="flex items-center gap-2">
+                    <p className="text-small text-muted-foreground w-16">
+                      {date.toLocaleDateString('it-IT', { weekday: 'short' })}
+                    </p>
+                    <div className="flex-1 bg-muted/30 rounded h-2">
+                      <div
+                        className="bg-primary h-full rounded transition-all"
+                        style={{
+                          width: `${Math.min((dayVolume / 5000) * 100, 100)}%`,
+                        }}
+                      />
+                    </div>
+                    <p className="text-small text-muted-foreground w-12 text-right">
+                      {dayVolume > 0 ? (dayVolume / 1000).toFixed(1) : '0'}k
+                    </p>
+                  </div>
+                );
+              })}
             </div>
-          </div>
-        )}
-
-        <div className="bg-neutral-900 border border-neutral-800 rounded-lg p-5">
-          <h3 className="text-lg font-bold text-white mb-3">Workout Frequency</h3>
-          <p className="text-3xl font-bold text-purple-400">{workouts.length}</p>
-          <p className="text-base text-neutral-500 mt-2 font-semibold">Total Workouts</p>
+          </GlassCard>
         </div>
 
-        <button
-          onClick={() => setCalcOpen(true)}
-          className="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-4 rounded-lg font-bold flex items-center justify-center gap-2 transition text-lg"
-        >
-          <Calculator className="w-5 h-5" />
-          1RM Calculator
-        </button>
+        {/* 1RM Calculator */}
+        <div>
+          <button
+            onClick={() => setCalcOpen(!calcOpen)}
+            className="w-full flex items-center justify-center gap-2 bg-primary text-white font-semibold py-3 rounded-xl hover:bg-primary-soft transition-all active:scale-95 mb-2"
+          >
+            <Calculator className="w-5 h-5" />
+            1RM Calculator
+          </button>
+
+          {calcOpen && (
+            <GlassCard className="p-4 space-y-3">
+              <div>
+                <label className="text-small text-muted-foreground mb-2 block">
+                  Peso (kg)
+                </label>
+                <input
+                  type="number"
+                  value={weight}
+                  onChange={e => setWeight(e.target.value)}
+                  placeholder="100"
+                  className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none transition-all"
+                />
+              </div>
+
+              <div>
+                <label className="text-small text-muted-foreground mb-2 block">
+                  Ripetizioni
+                </label>
+                <input
+                  type="number"
+                  value={reps}
+                  onChange={e => setReps(e.target.value)}
+                  placeholder="8"
+                  className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none transition-all"
+                />
+              </div>
+
+              <button
+                onClick={calculate1RM}
+                className="w-full bg-success text-white font-semibold py-2 rounded-lg hover:opacity-90 transition-all"
+              >
+                Calcola
+              </button>
+
+              {estimated1RM !== null && (
+                <div className="bg-success/10 border border-success/30 rounded-lg p-3 text-center">
+                  <p className="text-small text-muted-foreground mb-1">
+                    Massimale stimato
+                  </p>
+                  <p className="text-h2 font-bold text-success">
+                    {estimated1RM}kg
+                  </p>
+                </div>
+              )}
+            </GlassCard>
+          )}
+        </div>
       </div>
 
-      <div className="h-16" />
-
-      <OneRMCalculator isOpen={calcOpen} onClose={() => setCalcOpen(false)} />
+      {/* Spacer per BottomNav */}
+      <div className="h-24" />
     </div>
   );
 }

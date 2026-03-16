@@ -34,19 +34,16 @@ export interface Workout {
   date: string;
   exercises: WorkoutExercise[];
   id?: number;
+  templateId?: string; // ← NUOVO: collega workout al template
 }
 
 export interface WorkoutTemplate {
   id: string;
   name: string;
-  description: string;
   exercises: {
-    exerciseId: string;
     name: string;
     suggestedSets: number;
-    suggestedReps: number;
   }[];
-  createdDate: string;
 }
 
 export interface HistoryEntry {

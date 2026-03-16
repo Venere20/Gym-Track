@@ -30,7 +30,11 @@ export default function useGymTracker() {
       { date: new Date().toISOString(), weight: 77, chest: 102, arms: 34, waist: 83, legs: 57 },
     ])
   );
-  const [currentWorkout, setCurrentWorkout] = useState<Workout | null>(null);
+  
+  // BUG FIX #1: Persisti il workout in corso nel localStorage
+  const [currentWorkout, setCurrentWorkoutState] = useState<Workout | null>(() => 
+    loadFromStorage<Workout | null>('currentWorkoutInProgress', null)
+  );
 
   const [selectedCategory, setSelectedCategory] = useState<string>('chest');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -41,11 +45,20 @@ export default function useGymTracker() {
   const [calcOpen, setCalcOpen] = useState<boolean>(false);
   const [units, setUnits] = useState<'kg' | 'lbs'>('kg');
   const [templateName, setTemplateName] = useState<string>('');
-  const [templateDesc, setTemplateDesc] = useState<string>('');
   const [showSaveTemplate, setShowSaveTemplate] = useState<boolean>(false);
   const [newTimerName, setNewTimerName] = useState<string>('');
   const [newTimerDuration, setNewTimerDuration] = useState<string>('');
   const [showAddTimer, setShowAddTimer] = useState<boolean>(false);
+
+  // BUG FIX #1: Wrapper per setCurrentWorkout che salva nel localStorage
+  const setCurrentWorkout = (workout: Workout | null): void => {
+    setCurrentWorkoutState(workout);
+    if (workout) {
+      saveToStorage('currentWorkoutInProgress', workout);
+    } else {
+      saveToStorage('currentWorkoutInProgress', null);
+    }
+  };
 
   const saveWorkouts = (updated: Workout[]): void => {
     setWorkouts(updated);
@@ -104,38 +117,61 @@ export default function useGymTracker() {
     return { weight: entries[entries.length - 1].weight, reps: entries[entries.length - 1].reps };
   };
 
+  // BUG FIX #2: Semplifica template - rimuove description e suggestedReps
   const saveCurrentWorkoutAsTemplate = (): void => {
     if (!currentWorkout || !templateName.trim()) return;
 
+    const templateId = Math.random().toString();
+
     const newTemplate: WorkoutTemplate = {
-      id: Math.random().toString(),
+      id: templateId,
       name: templateName,
-      description: templateDesc,
       exercises: currentWorkout.exercises.map(ex => ({
-        exerciseId: ex.exerciseId,
         name: ex.name,
         suggestedSets: ex.sets.length || 3,
-        suggestedReps: ex.sets.length > 0 ? Math.round(ex.sets[0].reps) : 8,
       })),
-      createdDate: new Date().toISOString(),
+    };
+
+    // Salva il workout attuale collegato al template
+    const workoutWithTemplate: Workout = {
+      ...currentWorkout,
+      id: Math.random(),
+      templateId, // ← NUOVO: collega al template
+      date: new Date().toISOString(),
     };
 
     saveTemplates([...templates, newTemplate]);
+    saveWorkouts([...workouts, workoutWithTemplate]);
     setTemplateName('');
-    setTemplateDesc('');
     setShowSaveTemplate(false);
+    setCurrentWorkout(null);
   };
 
+  // BUG FIX #3: Carica template con pre-compilazione dai dati dell'ultimo workout
   const loadTemplate = (template: WorkoutTemplate): void => {
+    // Trova l'ultimo workout che ha usato questo template
+    const lastWorkoutWithTemplate = workouts
+      .filter(w => w.templateId === template.id)
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+      [0];
+
+    // Crea nuovo workout con esercizi dal template
     const newWorkout: Workout = {
       date: new Date().toISOString(),
-      exercises: template.exercises.map(ex => ({
-        id: Math.random(),
-        exerciseId: ex.exerciseId,
-        name: ex.name,
-        sets: [],
-      })),
+      templateId: template.id,
+      exercises: template.exercises.map((ex, idx) => {
+        // Se esiste un workout precedente, pre-compila i set da quello
+        const previousSets = lastWorkoutWithTemplate?.exercises[idx]?.sets || [];
+
+        return {
+          id: Math.random(),
+          exerciseId: `template-${template.id}-${idx}`,
+          name: ex.name,
+          sets: previousSets.length > 0 ? [...previousSets] : [], // PRE-COMPILA con i set precedenti
+        };
+      }),
     };
+
     setCurrentWorkout(newWorkout);
     setScreen('workout');
   };
@@ -158,7 +194,7 @@ export default function useGymTracker() {
       date: new Date().toISOString(),
     };
     saveWorkouts([...workouts, finished]);
-    setCurrentWorkout(null);
+    setCurrentWorkout(null); // Pulisce il localStorage
     setScreen('home');
   };
 
@@ -189,6 +225,7 @@ export default function useGymTracker() {
     saveBodyStats([]);
     saveTemplates([]);
     saveTimerPresets([]);
+    setCurrentWorkout(null);
     setScreen('home');
   };
 
@@ -225,8 +262,6 @@ export default function useGymTracker() {
     units,
     templateName,
     setTemplateName,
-    templateDesc,
-    setTemplateDesc,
     showSaveTemplate,
     setShowSaveTemplate,
     showAddTimer,
