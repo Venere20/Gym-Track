@@ -145,6 +145,7 @@ export default function useGymTracker() {
     setTemplateName('');
     setShowSaveTemplate(false);
     setCurrentWorkout(null);
+    setScreen('home');  // ← FIX BUG #4: Torna alla Home dopo aver salvato
   };
 
   // BUG FIX #3: Carica template con pre-compilazione dai dati dell'ultimo workout
